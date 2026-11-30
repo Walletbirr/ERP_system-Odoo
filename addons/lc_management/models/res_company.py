@@ -24,6 +24,34 @@ class ResCompany(models.Model):
         help="Automatically suggested as the Opening/Settlement VAT account "
              "on new Letters of Credit. Can still be changed per LC."
     )
+    # Kept in a system parameter, NOT as a column on res.company. A new
+    # column on the company table would break every screen of the ERP if
+    # the code were restarted before the module upgrade; this cannot.
+    lc_vat_rate = fields.Float(
+        string="Bank Charge VAT Rate (%)",
+        compute='_compute_lc_vat_rate', inverse='_inverse_lc_vat_rate',
+        help="VAT charged by the bank on LC service and SWIFT charges. The "
+             "VAT amounts on the LC and on each settlement are calculated "
+             "from this rate and cannot be typed in. Changing the rate "
+             "affects new entries only; amounts already calculated stay.")
+
+    def _lc_vat_rate_key(self):
+        self.ensure_one()
+        return "lc_management.vat_rate.%s" % (self.id or 0)
+
+    def _compute_lc_vat_rate(self):
+        icp = self.env['ir.config_parameter'].sudo()
+        for company in self:
+            value = icp.get_param(company._lc_vat_rate_key(), '15')
+            try:
+                company.lc_vat_rate = float(value)
+            except ValueError:
+                company.lc_vat_rate = 15.0
+
+    def _inverse_lc_vat_rate(self):
+        icp = self.env['ir.config_parameter'].sudo()
+        for company in self:
+            icp.set_param(company._lc_vat_rate_key(), str(company.lc_vat_rate))
     lc_default_accountant_id = fields.Many2one(
         'res.users',
         string="Default LC Accountant",

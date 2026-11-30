@@ -28,6 +28,10 @@
                         <field name="lc_default_vat_account_id"/>
                     </group>
 
+                    <group string="Bank Charges">
+                        <field name="lc_vat_rate"/>
+                    </group>
+
                     <group string="Notifications">
                         <field name="lc_default_accountant_id"/>
                     </group>

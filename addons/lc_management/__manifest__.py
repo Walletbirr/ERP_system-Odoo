@@ -1,6 +1,6 @@
 {
     'name': 'LC Management',
-    'version': '2.2',
+    'version': '2.3',
     'summary': 'Letter of Credit Management',
     'category': 'Inventory/Purchase',
     'license': 'LGPL-3',

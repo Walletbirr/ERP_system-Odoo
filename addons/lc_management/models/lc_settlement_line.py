@@ -166,17 +166,48 @@ class LCSettlementLine(models.Model):
     # =========================================================
     # FEES / VAT (PER TRANCHE - CAN DIFFER EACH TIME)
     # =========================================================
-    settlement_fee = fields.Monetary(
-        string="Settlement Fee",
+    # Each settlement charge is its own line. The service charge carries no
+    # VAT; the SWIFT charge carries VAT, calculated from the company's
+    # bank-charge VAT rate and never typed in. More charges will be added.
+    settlement_service_charge = fields.Monetary(
+        string="LC Settlement Service Charge",
         currency_field='company_currency_id'
     )
+    settlement_swift_charge = fields.Monetary(
+        string="LC Settlement SWIFT Charge",
+        currency_field='company_currency_id'
+    )
+    settlement_swift_vat = fields.Monetary(
+        string="VAT on SWIFT Charge",
+        currency_field='company_currency_id',
+        compute='_compute_settlement_charges', store=True, readonly=True,
+    )
+    # Totals under the old names, so checks and reports keep working.
+    settlement_fee = fields.Monetary(
+        string="Total Bank Charges",
+        currency_field='company_currency_id',
+        compute='_compute_settlement_charges', store=True, readonly=True,
+    )
+    settlement_vat_amount = fields.Monetary(
+        string="Total VAT",
+        currency_field='company_currency_id',
+        compute='_compute_settlement_charges', store=True, readonly=True,
+    )
+
+    @api.depends('settlement_service_charge', 'settlement_swift_charge')
+    def _compute_settlement_charges(self):
+        for line in self:
+            rate = (line.env.company.lc_vat_rate or 0.0) / 100.0
+            cur = line.company_currency_id
+            vat = cur.round(line.settlement_swift_charge * rate) if cur else 0.0
+            line.settlement_swift_vat = vat
+            line.settlement_vat_amount = vat
+            line.settlement_fee = (
+                line.settlement_service_charge + line.settlement_swift_charge)
+
     settlement_fee_account_id = fields.Many2one(
         'account.account',
         string="Settlement Fee Account"
-    )
-    settlement_vat_amount = fields.Monetary(
-        string="Settlement VAT Amount",
-        currency_field='company_currency_id'
     )
     settlement_vat_account_id = fields.Many2one(
         'account.account',
@@ -286,20 +317,27 @@ class LCSettlementLine(models.Model):
                 'debit': max(balance, 0.0),
                 'credit': max(-balance, 0.0),
             })
-        if not float_is_zero(self.settlement_fee, precision_digits=2):
+        if not float_is_zero(self.settlement_service_charge, precision_digits=2):
             rows.append({
-                'label': f"LC Settlement Fee - {lc.name}",
+                'label': f"LC Settlement Service Charge - {lc.name}",
                 'account': self.settlement_fee_account_id,
-                'debit': self.settlement_fee,
+                'debit': self.settlement_service_charge,
+                'credit': 0.0,
+            })
+        if not float_is_zero(self.settlement_swift_charge, precision_digits=2):
+            rows.append({
+                'label': f"LC Settlement SWIFT Charge - {lc.name}",
+                'account': self.settlement_fee_account_id,
+                'debit': self.settlement_swift_charge,
                 'credit': 0.0,
             })
         if self.settlement_vat_account_id and not float_is_zero(
-            self.settlement_vat_amount, precision_digits=2
+            self.settlement_swift_vat, precision_digits=2
         ):
             rows.append({
-                'label': f"LC Settlement VAT - {lc.name}",
+                'label': f"LC Settlement SWIFT Charge VAT - {lc.name}",
                 'account': self.settlement_vat_account_id,
-                'debit': self.settlement_vat_amount,
+                'debit': self.settlement_swift_vat,
                 'credit': 0.0,
             })
 

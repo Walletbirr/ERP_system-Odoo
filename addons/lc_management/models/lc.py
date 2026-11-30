@@ -30,11 +30,87 @@ class LCManagement(models.Model):
     # =========================================================
     # OPENING CHARGES (ONE FEE/VAT FOR THE WHOLE LC - UNCHANGED)
     # =========================================================
-    opening_fee = fields.Monetary(
-        string="Bank Fee",
+    # Each bank charge at opening is its own line, with its own VAT. The VAT
+    # is never typed: it is the company's bank-charge VAT rate applied to the
+    # charge, the same way the margin is calculated from the LC margin %.
+    opening_service_charge = fields.Monetary(
+        string="LC Opening Service Charge",
         currency_field='company_currency_id',
-        required=False
     )
+    opening_service_vat = fields.Monetary(
+        string="VAT on Service Charge",
+        currency_field='company_currency_id',
+        compute='_compute_opening_vat', store=True, readonly=True,
+    )
+    opening_swift_charge = fields.Monetary(
+        string="LC Opening SWIFT Charge",
+        currency_field='company_currency_id',
+    )
+    opening_swift_vat = fields.Monetary(
+        string="VAT on SWIFT Charge",
+        currency_field='company_currency_id',
+        compute='_compute_opening_vat', store=True, readonly=True,
+    )
+    # Charged by the bank on the part of the LC not covered by the margin.
+    # It exists only when the LC has a margin; with no margin it is ignored.
+    lc_margin_percent = fields.Float(
+        string="LC Margin %", related='lc_type_id.margin_percentage')
+    opening_unpaid_margin_charge = fields.Monetary(
+        string="LC Opening Unpaid Margin Charge",
+        currency_field='company_currency_id',
+    )
+    opening_unpaid_margin_vat = fields.Monetary(
+        string="VAT on Unpaid Margin Charge",
+        currency_field='company_currency_id',
+        compute='_compute_opening_vat', store=True, readonly=True,
+    )
+    # Totals kept under their old names so everything that reads them
+    # (checks, previews, reports) keeps working.
+    opening_fee = fields.Monetary(
+        string="Total Bank Charges",
+        currency_field='company_currency_id',
+        compute='_compute_opening_totals', store=True, readonly=True,
+    )
+    opening_vat_amount = fields.Monetary(
+        string="Total VAT",
+        currency_field='company_currency_id',
+        compute='_compute_opening_totals', store=True, readonly=True,
+    )
+
+    def _unpaid_margin_charge_applies(self):
+        """The unpaid-margin charge only exists on an LC that has a margin."""
+        self.ensure_one()
+        return (self.lc_type_id.margin_percentage or 0.0) > 0
+
+    def _effective_unpaid_margin_charge(self):
+        self.ensure_one()
+        return (self.opening_unpaid_margin_charge
+                if self._unpaid_margin_charge_applies() else 0.0)
+
+    @api.depends('opening_service_charge', 'opening_swift_charge',
+                 'opening_unpaid_margin_charge', 'lc_type_id.margin_percentage')
+    def _compute_opening_vat(self):
+        for rec in self:
+            rate = (rec.env.company.lc_vat_rate or 0.0) / 100.0
+            cur = rec.company_currency_id
+            rec.opening_service_vat = cur.round(rec.opening_service_charge * rate)
+            rec.opening_swift_vat = cur.round(rec.opening_swift_charge * rate)
+            rec.opening_unpaid_margin_vat = cur.round(
+                rec._effective_unpaid_margin_charge() * rate)
+
+    @api.depends('opening_service_charge', 'opening_swift_charge',
+                 'opening_unpaid_margin_charge', 'opening_service_vat',
+                 'opening_swift_vat', 'opening_unpaid_margin_vat',
+                 'lc_type_id.margin_percentage')
+    def _compute_opening_totals(self):
+        for rec in self:
+            rec.opening_fee = (
+                rec.opening_service_charge + rec.opening_swift_charge
+                + rec._effective_unpaid_margin_charge())
+            rec.opening_vat_amount = (
+                rec.opening_service_vat + rec.opening_swift_vat
+                + rec.opening_unpaid_margin_vat)
+
     # Insurance - paid at opening with the other LC costs and posted to the
     # LC's GIT account. The insurer name is free text and optional; the
     # amount may stay 0.
@@ -65,11 +141,6 @@ class LCManagement(models.Model):
         string="Opening Date",
         required=False,
         default=fields.Date.today
-    )
-    opening_vat_amount = fields.Monetary(
-        string="Opening VAT Amount",
-        currency_field='company_currency_id',
-        required=False
     )
     # opening_vat_account_id = fields.Many2one(
     #     'account.account',
@@ -368,10 +439,12 @@ class LCManagement(models.Model):
         opened. Returns the labels of the ones still missing."""
         self.ensure_one()
         problems = []
-        if self.opening_fee <= 0:
-            problems.append("Bank Fee")
-        if self.opening_vat_amount <= 0:
-            problems.append("Opening VAT Amount")
+        if self.opening_service_charge <= 0:
+            problems.append("LC Opening Service Charge")
+        if self.opening_swift_charge <= 0:
+            problems.append("LC Opening SWIFT Charge")
+        if self._unpaid_margin_charge_applies() and self.opening_unpaid_margin_charge <= 0:
+            problems.append("LC Opening Unpaid Margin Charge")
         return problems
 
     def _check_ready_to_request_opening(self):
@@ -549,13 +622,21 @@ class LCManagement(models.Model):
             preview_lines.append(
                 f"Debit  {git} (LC margin payment): {rec.margin_amount_company_currency:,.2f} {cur}"
             )
-        preview_lines.append(f"Debit  {git} (bank fee): {rec.opening_fee:,.2f} {cur}")
+        vat_acc = rec.opening_vat_account_id.name
+        preview_lines += [
+            f"Debit  {git} (LC opening service charge): {rec.opening_service_charge:,.2f} {cur}",
+            f"Debit  {vat_acc} (VAT on service charge): {rec.opening_service_vat:,.2f} {cur}",
+            f"Debit  {git} (LC opening SWIFT charge): {rec.opening_swift_charge:,.2f} {cur}",
+            f"Debit  {vat_acc} (VAT on SWIFT charge): {rec.opening_swift_vat:,.2f} {cur}",
+        ]
+        if rec._unpaid_margin_charge_applies():
+            preview_lines += [
+                f"Debit  {git} (LC opening unpaid margin charge): {rec.opening_unpaid_margin_charge:,.2f} {cur}",
+                f"Debit  {vat_acc} (VAT on unpaid margin charge): {rec.opening_unpaid_margin_vat:,.2f} {cur}",
+            ]
         if not float_is_zero(rec.insurance_amount, precision_digits=2):
             preview_lines.append(f"Debit  {git} (insurance): {rec.insurance_amount:,.2f} {cur}")
-        preview_lines += [
-            f"Debit  {rec.opening_vat_account_id.name}: {rec.opening_vat_amount:,.2f} {cur}",
-            f"Credit {bank_account.name}: {total_credit:,.2f} {cur}",
-        ]
+        preview_lines.append(f"Credit {bank_account.name}: {total_credit:,.2f} {cur}")
         preview_text = "\n".join(preview_lines)
 
         wizard = self.env['lc.open.confirm.wizard'].create({
@@ -655,14 +736,20 @@ class LCManagement(models.Model):
                     "Amount and LC Margin percentage."
                 )
 
-            if rec.opening_fee <= 0:
+            if rec.opening_service_charge <= 0:
                 raise ValidationError(
-                    "Opening Fee must be greater than zero."
+                    "LC Opening Service Charge must be greater than zero."
                 )
 
-            if rec.opening_vat_amount <= 0:
+            if rec.opening_swift_charge <= 0:
                 raise ValidationError(
-                    "Opening VAT Amount must be greater than zero."
+                    "LC Opening SWIFT Charge must be greater than zero."
+                )
+
+            if rec._unpaid_margin_charge_applies() and rec.opening_unpaid_margin_charge <= 0:
+                raise ValidationError(
+                    "LC Opening Unpaid Margin Charge must be greater than zero "
+                    "because this LC has a margin."
                 )
 
             if rec.expiry_date <= rec.opening_date:
@@ -728,20 +815,48 @@ class LCManagement(models.Model):
                     'credit': 0.0,
                 }))
 
+            if rec._unpaid_margin_charge_applies():
+                git_lines += [
+                    (0, 0, {
+                        'name': f"LC Opening Unpaid Margin Charge - {rec.name}",
+                        'account_id': rec.opening_fee_account_id.id,
+                        'debit': rec.opening_unpaid_margin_charge,
+                        'credit': 0.0,
+                    }),
+                    (0, 0, {
+                        'name': f"LC Opening Unpaid Margin Charge VAT - {rec.name}",
+                        'account_id': rec.opening_vat_account_id.id,
+                        'debit': rec.opening_unpaid_margin_vat,
+                        'credit': 0.0,
+                    }),
+                ]
+
             move = self.env['account.move'].create({
                 'move_type': 'entry',
                 'journal_id': rec.bank_journal_id.id,
                 'line_ids': git_lines + [
                     (0, 0, {
-                        'name': f"LC Opening Fee - {rec.name}",
+                        'name': f"LC Opening Service Charge - {rec.name}",
                         'account_id': rec.opening_fee_account_id.id,
-                        'debit': rec.opening_fee,
+                        'debit': rec.opening_service_charge,
                         'credit': 0.0,
                     }),
                     (0, 0, {
-                        'name': f"LC Opening VAT - {rec.name}",
+                        'name': f"LC Opening Service Charge VAT - {rec.name}",
                         'account_id': rec.opening_vat_account_id.id,
-                        'debit': rec.opening_vat_amount,
+                        'debit': rec.opening_service_vat,
+                        'credit': 0.0,
+                    }),
+                    (0, 0, {
+                        'name': f"LC Opening SWIFT Charge - {rec.name}",
+                        'account_id': rec.opening_fee_account_id.id,
+                        'debit': rec.opening_swift_charge,
+                        'credit': 0.0,
+                    }),
+                    (0, 0, {
+                        'name': f"LC Opening SWIFT Charge VAT - {rec.name}",
+                        'account_id': rec.opening_vat_account_id.id,
+                        'debit': rec.opening_swift_vat,
                         'credit': 0.0,
                     }),
                     (0, 0, {

@@ -233,9 +233,24 @@
 
                     <group>
                         <group string="LC Opening Charges">
-                            <field name="opening_fee" widget="monetary"
+                            <field name="opening_service_charge" widget="monetary"
                                    options="{'currency_field': 'company_currency_id'}"
                                    readonly="not can_edit_lc_details"/>
+                            <field name="opening_service_vat" widget="monetary"
+                                   options="{'currency_field': 'company_currency_id'}"/>
+                            <field name="opening_swift_charge" widget="monetary"
+                                   options="{'currency_field': 'company_currency_id'}"
+                                   readonly="not can_edit_lc_details"/>
+                            <field name="opening_swift_vat" widget="monetary"
+                                   options="{'currency_field': 'company_currency_id'}"/>
+                            <field name="lc_margin_percent" invisible="1"/>
+                            <field name="opening_unpaid_margin_charge" widget="monetary"
+                                   options="{'currency_field': 'company_currency_id'}"
+                                   invisible="lc_margin_percent &lt;= 0"
+                                   readonly="not can_edit_lc_details"/>
+                            <field name="opening_unpaid_margin_vat" widget="monetary"
+                                   options="{'currency_field': 'company_currency_id'}"
+                                   invisible="lc_margin_percent &lt;= 0"/>
                             <label for="opening_fee_account_id"/>
                             <div class="o_row">
                                 <field name="opening_fee_account_id"
@@ -250,9 +265,6 @@
                                         icon="fa-bell-o"
                                         invisible="opening_fee_account_id or state in ('on_hold','open','utilized','settled','cancelled')"/>
                             </div>
-                            <field name="opening_vat_amount" widget="monetary"
-                                   options="{'currency_field': 'company_currency_id'}"
-                                   readonly="not can_edit_lc_details"/>
                             <label for="opening_vat_account_id"/>
                             <div class="o_row">
                                 <field name="opening_vat_account_id"
@@ -453,12 +465,13 @@
                                 <field name="settlement_rate"/>
                                 <field name="vendor_bill_id" readonly="state != 'draft'"/>
                             </group>
-                            <group string="Bank Charges (enter as billed by the bank)">
-                                <field name="settlement_fee" widget="monetary"
-                                       options="{'currency_field': 'company_currency_id'}"
-                                       readonly="state in ('confirmed','cancelled')"/>
+                            <group string="Settlement Charges (enter as billed by the bank)">
+                                <field name="settlement_service_charge" widget="monetary"
+                                       options="{'currency_field': 'company_currency_id'}" readonly="state in ('confirmed','cancelled')"/>
+                                <field name="settlement_swift_charge" widget="monetary"
+                                       options="{'currency_field': 'company_currency_id'}" readonly="state in ('confirmed','cancelled')"/>
                                 <field name="settlement_fee_account_id"/>
-                                <field name="settlement_vat_amount" widget="monetary"
+                                <field name="settlement_swift_vat" widget="monetary"
                                        options="{'currency_field': 'company_currency_id'}"/>
                                 <field name="settlement_vat_account_id"/>
                             </group>
@@ -543,11 +556,13 @@
                         </div>
 
                         <group invisible="state != 'draft' or not amount_to_settle">
-                            <group string="Bank Charges (enter as billed by the bank)">
-                                <field name="settlement_fee" widget="monetary"
+                            <group string="Settlement Charges (enter as billed by the bank)">
+                                <field name="settlement_service_charge" widget="monetary"
+                                       options="{'currency_field': 'company_currency_id'}"/>
+                                <field name="settlement_swift_charge" widget="monetary"
                                        options="{'currency_field': 'company_currency_id'}"/>
                                 <field name="settlement_fee_account_id"/>
-                                <field name="settlement_vat_amount" widget="monetary"
+                                <field name="settlement_swift_vat" widget="monetary"
                                        options="{'currency_field': 'company_currency_id'}"/>
                                 <field name="settlement_vat_account_id"/>
                             </group>
@@ -565,8 +580,8 @@
                                                 <field name="amount_to_settle" string="Amount to Settle" options="{'currency_field': 'lc_currency_id'}"/>
                                                 <field name="settlement_date"/>
                                                 <field name="settlement_rate"/>
-                                                <field name="settlement_fee" options="{'currency_field': 'company_currency_id'}"/>
-                                                <field name="settlement_vat_amount" options="{'currency_field': 'company_currency_id'}"/>
+                                                <field name="settlement_fee" string="Bank Charges" options="{'currency_field': 'company_currency_id'}"/>
+                                                <field name="settlement_vat_amount" string="VAT" options="{'currency_field': 'company_currency_id'}"/>
                                                 <field name="balance_to_pay_company" string="Paid Now (Br)" options="{'currency_field': 'company_currency_id'}"/>
                                                 <field name="state" widget="badge"
                                                     decoration-warning="state == 'draft'"
@@ -630,11 +645,13 @@
                                 <field name="settlement_date"/>
                                 <field name="settlement_rate"/>
                             </group>
-                            <group string="Bank Charges (enter as billed by the bank)">
-                                <field name="settlement_fee" widget="monetary"
+                            <group string="Settlement Charges (enter as billed by the bank)">
+                                <field name="settlement_service_charge" widget="monetary"
+                                       options="{'currency_field': 'company_currency_id'}"/>
+                                <field name="settlement_swift_charge" widget="monetary"
                                        options="{'currency_field': 'company_currency_id'}"/>
                                 <field name="settlement_fee_account_id"/>
-                                <field name="settlement_vat_amount" widget="monetary"
+                                <field name="settlement_swift_vat" widget="monetary"
                                        options="{'currency_field': 'company_currency_id'}"/>
                                 <field name="settlement_vat_account_id"/>
                             </group>
@@ -650,11 +667,13 @@
                                 <field name="settlement_rate" readonly="1"/>
                             </group>
                             <group string="Bank Charges (this tranche)">
-                                <field name="settlement_fee" widget="monetary"
+                                <field name="settlement_service_charge" widget="monetary"
+                                       options="{'currency_field': 'company_currency_id'}" readonly="1"/>
+                                <field name="settlement_swift_charge" widget="monetary"
                                        options="{'currency_field': 'company_currency_id'}" readonly="1"/>
                                 <field name="settlement_fee_account_id" readonly="1"/>
-                                <field name="settlement_vat_amount" widget="monetary"
-                                       options="{'currency_field': 'company_currency_id'}" readonly="1"/>
+                                <field name="settlement_swift_vat" widget="monetary"
+                                       options="{'currency_field': 'company_currency_id'}"/>
                                 <field name="settlement_vat_account_id" readonly="1"/>
                             </group>
                         </group>
