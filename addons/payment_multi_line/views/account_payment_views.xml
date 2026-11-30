@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_account_payment_form_multi_line" model="ir.ui.view">
+        <field name="name">account.payment.form.multi.line</field>
+        <field name="model">account.payment</field>
+        <field name="inherit_id" ref="account.view_account_payment_form"/>
+        <field name="arch" type="xml">
+            <field name="journal_id" position="after">
+                <field name="is_multi_line"/>
+            </field>
+            <field name="amount" position="attributes">
+                <attribute name="readonly" add="is_multi_line" separator=" or "/>
+            </field>
+            <xpath expr="//notebook[@name='payment_notebook']" position="inside">
+                <page string="Payment Lines" name="multi_line_page" invisible="not is_multi_line">
+                    <field name="multi_line_ids" readonly="state in ('paid', 'canceled', 'rejected')">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="account_id"/>
+                            <field name="partner_id"/>
+                            <field name="name"/>
+                            <field name="tax_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                            <field name="amount" sum="Net"/>
+                            <field name="amount_tax" sum="Tax" optional="show"/>
+                            <field name="amount_total" sum="Total"/>
+                            <field name="currency_id" column_invisible="True"/>
+                        </list>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>
