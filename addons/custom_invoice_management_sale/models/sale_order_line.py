@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 from odoo import api, fields, models
-from odoo.tools import float_round
 
 from odoo.addons.custom_invoice_management.models.account_move import cim_is_wht_tax
 
@@ -117,10 +116,9 @@ class SaleOrderLine(models.Model):
                 line.cim_selling_price = 0.0
                 line.cim_auto_selling_price = 0.0
                 continue
-            # Default Selling Price: the line total rounded to a whole currency
-            # unit. The few cents of tax rounding are carried by the untaxed
-            # Other Income line that balancing adds.
-            auto = float_round(line._cim_line_total_before_wht(), precision_digits=0)
+            # Default Selling Price: the tax-included line total to the cent
+            # (the currency's rounding), so the salesperson sees the exact price.
+            auto = line._cim_line_total_before_wht()
             current = line.cim_selling_price
             currency = line.currency_id or line.order_id.currency_id
             # Empty, or still the price we filled in: follow the line.
