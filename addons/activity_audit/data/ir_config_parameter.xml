@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="param_audit_all" model="ir.config_parameter">
+        <field name="key">activity_audit.audit_all</field>
+        <field name="value">True</field>
+    </record>
+    <record id="param_merge_confirm" model="ir.config_parameter">
+        <field name="key">activity_audit.merge_confirm_seconds</field>
+        <field name="value">10</field>
+    </record>
+    <record id="param_exclude_models" model="ir.config_parameter">
+        <field name="key">activity_audit.exclude_models</field>
+        <field name="value"></field>
+    </record>
+</odoo>

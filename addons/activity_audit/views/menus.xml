@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_audit_root" name="Audit Trail" sequence="95"
+              groups="activity_audit.group_audit_user"/>
+    <menuitem id="menu_audit_log" name="Audit Logs" parent="menu_audit_root"
+              action="audit_log_action" sequence="10"/>
+    <menuitem id="menu_audit_line" name="Field Changes" parent="menu_audit_root"
+              action="audit_log_line_action" sequence="20"
+              groups="activity_audit.group_audit_manager"/>
+    <menuitem id="menu_audit_rule" name="Rules" parent="menu_audit_root"
+              action="audit_rule_action" sequence="30"
+              groups="activity_audit.group_audit_manager"/>
+</odoo>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- A department manager sees the entries of their own department and every department
+         below it. Group rules are OR-ed, so this adds to "own activity" and does not replace it. -->
+    <record id="audit_log_team_rule" model="ir.rule">
+        <field name="name">Audit log: managers see their department tree</field>
+        <field name="model_id" ref="activity_audit.model_audit_log"/>
+        <field name="groups" eval="[(4, ref('activity_audit.group_audit_user'))]"/>
+        <field name="domain_force">[('manager_user_ids', 'in', [user.id])]</field>
+    </record>
+
+    <record id="audit_log_line_team_rule" model="ir.rule">
+        <field name="name">Audit log line: managers see their department tree</field>
+        <field name="model_id" ref="activity_audit.model_audit_log_line"/>
+        <field name="groups" eval="[(4, ref('activity_audit.group_audit_user'))]"/>
+        <field name="domain_force">[('log_id.manager_user_ids', 'in', [user.id])]</field>
+    </record>
+</odoo>

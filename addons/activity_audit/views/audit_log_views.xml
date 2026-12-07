@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="audit_log_view_tree" model="ir.ui.view">
+        <field name="name">audit.log.tree</field>
+        <field name="model">audit.log</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0"
+                  decoration-danger="operation in ('unlink', 'login_failed')"
+                  decoration-success="operation == 'create'"
+                  decoration-warning="operation in ('module_install', 'module_upgrade', 'module_uninstall')"
+                  decoration-info="operation == 'write'"
+                  decoration-muted="operation == 'read'">
+                <field name="timestamp"/>
+                <field name="user_id"/>
+                <field name="user_login" optional="hide"/>
+                <field name="operation"/>
+                <field name="source" optional="show"/>
+                <field name="model_name"/>
+                <field name="res_id"/>
+                <field name="record_name"/>
+                <field name="summary"/>
+                <field name="ip_address" optional="show"/>
+                <field name="event_id" optional="hide"/>
+                <field name="request_id" optional="hide"/>
+                <field name="session_hash" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="audit_log_view_form" model="ir.ui.view">
+        <field name="name">audit.log.form</field>
+        <field name="model">audit.log</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <group string="What">
+                            <field name="event_id"/>
+                            <field name="timestamp"/>
+                            <field name="operation"/>
+                            <field name="model_id"/>
+                            <field name="model_name"/>
+                            <field name="res_id"/>
+                            <field name="record_name"/>
+                        </group>
+                        <group string="Who">
+                            <field name="user_id"/>
+                            <field name="user_login"/>
+                            <field name="company_id"/>
+                            <field name="source"/>
+                            <field name="ip_address"/>
+                            <field name="session_hash"/>
+                            <field name="request_id"/>
+                            <field name="user_agent"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Changes">
+                            <field name="line_ids">
+                                <list>
+                                    <field name="field_label"/>
+                                    <field name="field_name"/>
+                                    <field name="old_value"/>
+                                    <field name="new_value"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="audit_log_view_search" model="ir.ui.view">
+        <field name="name">audit.log.search</field>
+        <field name="model">audit.log</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="user_id"/>
+                <field name="user_login"/>
+                <field name="model_name"/>
+                <field name="res_id"/>
+                <field name="record_name"/>
+                <field name="event_id"/>
+                <field name="request_id"/>
+                <field name="ip_address"/>
+                <field name="session_hash"/>
+                <field name="line_ids" string="Changed Field"
+                       filter_domain="[('line_ids.field_name', 'ilike', self)]"/>
+                <field name="line_ids" string="Value"
+                       filter_domain="['|', ('line_ids.old_value', 'ilike', self), ('line_ids.new_value', 'ilike', self)]"/>
+                <filter name="f_create" string="Create" domain="[('operation', '=', 'create')]"/>
+                <filter name="f_write" string="Update" domain="[('operation', '=', 'write')]"/>
+                <filter name="f_unlink" string="Delete" domain="[('operation', '=', 'unlink')]"/>
+                <filter name="f_read" string="Read" domain="[('operation', '=', 'read')]"/>
+                <separator/>
+                <filter name="f_auth" string="Login / Logout"
+                        domain="[('operation', 'in', ('login', 'logout', 'login_failed'))]"/>
+                <filter name="f_modules" string="Module Install/Upgrade"
+                        domain="[('operation', 'in', ('module_install', 'module_upgrade', 'module_uninstall'))]"/>
+                <filter name="f_import" string="Imports" domain="[('source', '=', 'import')]"/>
+                <filter name="f_failed" string="Failed Logins" domain="[('operation', '=', 'login_failed')]"/>
+                <separator/>
+                <filter name="f_date" string="Date" date="timestamp"/>
+                <filter name="f_today" string="Last 24h"
+                        domain="[('timestamp', '&gt;=', (context_today() - datetime.timedelta(days=1)).strftime('%Y-%m-%d'))]"/>
+                <filter name="f_week" string="Last 7 days"
+                        domain="[('timestamp', '&gt;=', (context_today() - datetime.timedelta(days=7)).strftime('%Y-%m-%d'))]"/>
+                <group expand="0" string="Group By">
+                    <filter name="g_user" string="User" context="{'group_by': 'user_id'}"/>
+                    <filter name="g_model" string="Model" context="{'group_by': 'model_name'}"/>
+                    <filter name="g_res" string="Resource" context="{'group_by': 'res_id'}"/>
+                    <filter name="g_op" string="Operation" context="{'group_by': 'operation'}"/>
+                    <filter name="g_source" string="Source" context="{'group_by': 'source'}"/>
+                    <filter name="g_ip" string="IP Address" context="{'group_by': 'ip_address'}"/>
+                    <filter name="g_session" string="Session" context="{'group_by': 'session_hash'}"/>
+                    <filter name="g_request" string="Request" context="{'group_by': 'request_id'}"/>
+                    <filter name="g_day" string="Day" context="{'group_by': 'timestamp:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="audit_log_view_pivot" model="ir.ui.view">
+        <field name="name">audit.log.pivot</field>
+        <field name="model">audit.log</field>
+        <field name="arch" type="xml">
+            <pivot>
+                <field name="user_id" type="row"/>
+                <field name="operation" type="col"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="audit_log_action" model="ir.actions.act_window">
+        <field name="name">Audit Logs</field>
+        <field name="res_model">audit.log</field>
+        <field name="view_mode">list,form,pivot</field>
+        <field name="search_view_id" ref="audit_log_view_search"/>
+    </record>
+
+    <record id="audit_log_line_view_tree" model="ir.ui.view">
+        <field name="name">audit.log.line.tree</field>
+        <field name="model">audit.log.line</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0">
+                <field name="timestamp"/>
+                <field name="user_id"/>
+                <field name="model_name"/>
+                <field name="res_id"/>
+                <field name="field_label"/>
+                <field name="field_name" optional="hide"/>
+                <field name="old_value"/>
+                <field name="new_value"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="audit_log_line_view_search" model="ir.ui.view">
+        <field name="name">audit.log.line.search</field>
+        <field name="model">audit.log.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="field_name"/>
+                <field name="old_value"/>
+                <field name="new_value"/>
+                <field name="model_name"/>
+                <field name="res_id"/>
+                <field name="user_id"/>
+                <group expand="0" string="Group By">
+                    <filter name="g_field" string="Field" context="{'group_by': 'field_name'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="audit_log_line_action" model="ir.actions.act_window">
+        <field name="name">Field Changes</field>
+        <field name="res_model">audit.log.line</field>
+        <field name="view_mode">list</field>
+        <field name="search_view_id" ref="audit_log_line_view_search"/>
+    </record>
+</odoo>

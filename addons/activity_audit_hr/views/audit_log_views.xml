@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="audit_log_view_tree_hr" model="ir.ui.view">
+        <field name="name">audit.log.tree.hr</field>
+        <field name="model">audit.log</field>
+        <field name="inherit_id" ref="activity_audit.audit_log_view_tree"/>
+        <field name="arch" type="xml">
+            <field name="user_id" position="after">
+                <field name="department_name" optional="show"/>
+                <field name="job_name" optional="hide"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="audit_log_view_form_hr" model="ir.ui.view">
+        <field name="name">audit.log.form.hr</field>
+        <field name="model">audit.log</field>
+        <field name="inherit_id" ref="activity_audit.audit_log_view_form"/>
+        <field name="arch" type="xml">
+            <field name="user_login" position="after">
+                <field name="employee_id"/>
+                <field name="department_name"/>
+                <field name="job_name"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="audit_log_view_search_hr" model="ir.ui.view">
+        <field name="name">audit.log.search.hr</field>
+        <field name="model">audit.log</field>
+        <field name="inherit_id" ref="activity_audit.audit_log_view_search"/>
+        <field name="arch" type="xml">
+            <field name="user_id" position="after">
+                <field name="department_name"/>
+                <field name="job_name"/>
+            </field>
+            <filter name="f_week" position="after">
+                <separator/>
+                <filter name="f_mine" string="My activity" domain="[('user_id', '=', uid)]"/>
+                <filter name="f_team" string="My team" domain="[('user_id', '!=', uid)]"/>
+            </filter>
+            <filter name="g_user" position="before">
+                <filter name="g_department" string="Department"
+                        context="{'group_by': 'department_name'}"/>
+                <filter name="g_job" string="Job" context="{'group_by': 'job_name'}"/>
+            </filter>
+        </field>
+    </record>
+
+    <!-- plain list by default (an earlier version grouped by department > user): reset it -->
+    <record id="activity_audit.audit_log_action" model="ir.actions.act_window">
+        <field name="context">{}</field>
+    </record>
+</odoo>
