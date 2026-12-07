@@ -412,6 +412,12 @@
                                            placeholder="e.g. +251 9XX XXX XXX"/>
                                     <span class="o_employee_profile_placeholder_text" invisible="mobile_phone or not (locked_personal and id)">e.g. +251 9XX XXX XXX</span>
                                 </div>
+                                <div class="o_employee_profile_row" groups="hr.group_hr_user">
+                                    <span class="o_employee_profile_label">Related User</span>
+                                    <field name="user_id" readonly="locked_personal and id" nolabel="1"
+                                           domain="[('share', '=', False)]" placeholder="Select User"/>
+                                    <span class="o_employee_profile_placeholder_text" invisible="user_id or not (locked_personal and id)">Select User</span>
+                                </div>
                             </div>
 
                             <div class="o_employee_profile_card">
