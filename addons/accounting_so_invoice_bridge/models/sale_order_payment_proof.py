@@ -20,6 +20,8 @@ INVOICE_READY_SUMMARY = 'Payment approved: create the invoice'
 PROTECTED_FIELDS = {
     'state', 'submitted_date', 'reviewed_by', 'reviewed_date',
     'reject_reason', 'payment_journal_id', 'payment_bank_ids',
+    'deposit_used', 'deposit_account_id', 'deposit_applied',
+    'deposit_move_id',
 }
 # Who may see which bank / how much (same audience as the journal).
 BANK_GROUPS = ('account.group_account_invoice,account.group_account_user,'
@@ -110,6 +112,21 @@ class SaleOrderPaymentProof(models.Model):
         copy=False, groups=BANK_GROUPS,
         help="Chosen by the accountant when approving: the account the "
              "over / under is booked to on the invoice's payment.")
+    deposit_used = fields.Monetary(
+        string='Customer Deposit Used', currency_field='currency_id',
+        readonly=True, copy=False, groups=BANK_GROUPS,
+        help="Part of this order paid from the money the customer already "
+             "has in the deposit account chosen by Accounting. It is moved "
+             "onto the invoice when Accounting confirms the invoice.")
+    deposit_account_id = fields.Many2one(
+        'account.account', string='Deposit Account', readonly=True,
+        copy=False, groups=BANK_GROUPS,
+        help="The account the customer's deposit is held in.")
+    deposit_applied = fields.Boolean(
+        readonly=True, copy=False, groups=BANK_GROUPS)
+    deposit_move_id = fields.Many2one(
+        'account.move', string='Deposit Entry', readonly=True, copy=False,
+        groups=BANK_GROUPS)
     order_detail_html = fields.Html(
         string='Order Details', compute='_compute_order_detail_html',
         sanitize=False,
@@ -135,13 +152,15 @@ class SaleOrderPaymentProof(models.Model):
              'file size, so this always resolves to a working link.',
     )
 
-    @api.depends('payment_bank_ids.amount', 'sale_order_id.amount_total')
+    @api.depends('payment_bank_ids.amount', 'sale_order_id.amount_total',
+                 'deposit_used')
     def _compute_payment_over_under(self):
         for proof in self:
             if proof.payment_bank_ids:
                 received = sum(proof.payment_bank_ids.mapped('amount'))
                 proof.payment_over_under = proof.currency_id.round(
-                    received - proof.sale_order_id.amount_total)
+                    received - (proof.sale_order_id.amount_total
+                                - proof.deposit_used))
             else:
                 proof.payment_over_under = 0.0
 
@@ -467,7 +486,8 @@ class SaleOrderPaymentProof(models.Model):
         }
 
     def action_approve(self, journal=None, bank_lines=None,
-                       over_under_account=None):
+                       over_under_account=None, deposit_amount=0.0,
+                       deposit_account=None):
         """Approve. ``bank_lines`` is a list of (journal, amount): every
         bank the payment was deposited in. ``journal`` alone (old call
         style) still works and means one bank without an amount."""
@@ -489,10 +509,27 @@ class SaleOrderPaymentProof(models.Model):
                     "Banks and amounts belong to one payment proof: approve "
                     "the payment proofs one at a time."))
             journal = bank_lines[0][0]
-        if not journal:
+        deposit_amount = max(deposit_amount or 0.0, 0.0)
+        if deposit_amount:
+            if len(self) > 1:
+                raise UserError(_(
+                    "The customer deposit can only be used on one payment "
+                    "proof at a time."))
+            if not deposit_account:
+                raise UserError(_("Choose the account the deposit is in."))
+            dep_order = self.sale_order_id.sudo()
+            dep_currency = dep_order.currency_id
+            if dep_currency.compare_amounts(
+                    deposit_amount, dep_order.amount_total) > 0:
+                raise UserError(_(
+                    "The deposit used cannot be more than the order total."))
+        covers_all = bool(deposit_amount) and not bank_lines \
+            and self[:1].sale_order_id.currency_id.compare_amounts(
+                self[:1].sale_order_id.amount_total, deposit_amount) <= 0
+        if not journal and not covers_all:
             raise UserError(_(
                 "Select the journal the payment was received in."))
-        journals = journal
+        journals = journal or self.env['account.journal']
         for bank_journal, _amount in bank_lines:
             journals |= bank_journal
         for proof in self:
@@ -512,14 +549,19 @@ class SaleOrderPaymentProof(models.Model):
         if bank_lines and len(self) == 1:
             received = sum(amount for _journal, amount in bank_lines)
             over_under = currency.round(
-                received - self.sale_order_id.amount_total)
+                received - (self.sale_order_id.amount_total - deposit_amount))
         if not currency.is_zero(over_under) and not over_under_account:
             raise UserError(_(
                 "Choose the account the over / under of %s is booked to.",
                 formatLang(self.env, over_under, currency_obj=currency)))
         self.sudo().write({
             'state': 'approved',
-            'payment_journal_id': journal.id,
+            'payment_journal_id': journal.id if journal else False,
+            'deposit_used': deposit_amount,
+            'deposit_account_id': (
+                deposit_account.id if deposit_amount else False),
+            'deposit_applied': False,
+            'deposit_move_id': False,
             'over_under_account_id': (
                 over_under_account.id
                 if over_under_account and not currency.is_zero(over_under)
@@ -543,7 +585,13 @@ class SaleOrderPaymentProof(models.Model):
                             formatLang(self.env, amount, currency_obj=currency))
                 for bank_journal, amount in bank_lines)
         else:
-            banks_text = journal.display_name
+            banks_text = journal.display_name if journal else _("no bank")
+        if deposit_amount:
+            banks_text += _(
+                " | customer deposit used: %(amount)s from %(account)s",
+                amount=formatLang(
+                    self.env, deposit_amount, currency_obj=currency),
+                account=deposit_account.display_name)
         if over_under and not currency.is_zero(over_under):
             banks_text += _(
                 " | over / under %(amount)s booked to %(account)s",

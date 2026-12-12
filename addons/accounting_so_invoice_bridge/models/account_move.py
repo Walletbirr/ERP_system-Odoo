@@ -264,6 +264,9 @@ class AccountMove(models.Model):
             _logger.exception(
                 "accounting_so_invoice_bridge: could not close the review "
                 "activity - posting is unaffected.")
+        # Not best-effort: if the customer deposit cannot be applied the
+        # confirmation must fail so Accounting sees why.
+        posted._bridge_apply_deposits()
         return posted
 
     # ------------------------------------------------------------------

@@ -70,6 +70,14 @@ class PaymentProofApproveWizard(models.TransientModel):
         domain="[('deprecated', '=', False)]",
         help="The account the difference between the amount received and the "
              "order total is booked to. Chosen by the accountant.")
+    use_deposit = fields.Boolean(string='Pay from customer deposit')
+    deposit_account_id = fields.Many2one(
+        'account.account', string='Deposit Account',
+        domain="[('deprecated', '=', False)]",
+        help="The account the customer's deposit is held in.")
+    deposit_amount = fields.Monetary(
+        string='Deposit to Use', currency_field='currency_id')
+    deposit_covers_all = fields.Boolean(compute='_compute_deposit_covers_all')
     preview_html = fields.Html(
         string='Files', compute='_compute_preview_html', sanitize=False)
 
@@ -102,17 +110,56 @@ class PaymentProofApproveWizard(models.TransientModel):
                 wizard.proof_ids) == 1 else False
             wizard.can_split = len(wizard.proof_ids) == 1
 
-    @api.depends('bank_line_ids.amount', 'order_total', 'currency_id')
+    def _to_pay(self):
+        """What must still arrive in the banks: order total minus deposit."""
+        self.ensure_one()
+        deposit = self.deposit_amount if self.use_deposit else 0.0
+        return max(self.order_total - deposit, 0.0)
+
+    @api.depends('use_deposit', 'deposit_amount', 'order_total',
+                 'multi_bank', 'can_split', 'currency_id')
+    def _compute_deposit_covers_all(self):
+        for wizard in self:
+            currency = wizard.currency_id
+            wizard.deposit_covers_all = bool(
+                wizard.use_deposit and wizard.can_split
+                and not wizard.multi_bank and currency
+                and wizard.deposit_amount
+                and currency.compare_amounts(
+                    wizard.order_total, wizard.deposit_amount) <= 0)
+
+    def _sync_received(self):
+        for wizard in self:
+            if wizard.can_split and not wizard.multi_bank:
+                wizard.amount_received = wizard._to_pay()
+
+    @api.onchange('use_deposit')
+    def _onchange_use_deposit(self):
+        for wizard in self:
+            if not wizard.use_deposit:
+                wizard.deposit_amount = 0.0
+                wizard.deposit_account_id = False
+        self._sync_received()
+
+    @api.onchange('deposit_amount')
+    def _onchange_deposit_amount(self):
+        for wizard in self:
+            wizard.deposit_amount = max(min(
+                wizard.deposit_amount, wizard.order_total), 0.0)
+        self._sync_received()
+
+    @api.depends('bank_line_ids.amount', 'order_total', 'currency_id',
+                 'use_deposit', 'deposit_amount')
     def _compute_bank_total(self):
         for wizard in self:
             total = sum(wizard.bank_line_ids.mapped('amount'))
             wizard.bank_total = total
             currency = wizard.currency_id
             wizard.bank_difference = currency.round(
-                wizard.order_total - total) if currency else 0.0
+                wizard._to_pay() - total) if currency else 0.0
             if not currency or currency.is_zero(total):
                 wizard.bank_state = 'empty'
-            elif currency.compare_amounts(total, wizard.order_total) > 0:
+            elif currency.compare_amounts(total, wizard._to_pay()) > 0:
                 wizard.bank_state = 'over'
             elif currency.is_zero(wizard.bank_difference):
                 wizard.bank_state = 'full'
@@ -120,7 +167,8 @@ class PaymentProofApproveWizard(models.TransientModel):
                 wizard.bank_state = 'partial'
 
     @api.depends('can_split', 'multi_bank', 'amount_received',
-                 'bank_line_ids.amount', 'order_total', 'currency_id')
+                 'bank_line_ids.amount', 'order_total', 'currency_id',
+                 'use_deposit', 'deposit_amount')
     def _compute_over_under(self):
         for wizard in self:
             currency = wizard.currency_id
@@ -131,7 +179,7 @@ class PaymentProofApproveWizard(models.TransientModel):
                 received = sum(wizard.bank_line_ids.mapped('amount'))
             else:
                 received = wizard.amount_received
-            wizard.over_under = currency.round(received - wizard.order_total)
+            wizard.over_under = currency.round(received - wizard._to_pay())
 
     @api.depends('proof_ids')
     def _compute_preview_html(self):
@@ -143,6 +191,22 @@ class PaymentProofApproveWizard(models.TransientModel):
     def action_approve(self):
         self.ensure_one()
         currency = self.currency_id
+        deposit = self.deposit_amount \
+            if (self.use_deposit and self.can_split) else 0.0
+        if self.use_deposit and self.can_split:
+            if not self.deposit_account_id:
+                raise UserError(_("Choose the account the deposit is in."))
+            if currency.compare_amounts(deposit, 0) <= 0:
+                raise UserError(_(
+                    "Enter the amount taken from the customer deposit, or "
+                    "untick the deposit box."))
+        if deposit and not self.multi_bank and currency.compare_amounts(
+                self.order_total, deposit) <= 0:
+            # The whole order is paid from the deposit: no bank needed.
+            self.proof_ids.action_approve(
+                deposit_amount=deposit,
+                deposit_account=self.deposit_account_id)
+            return {'type': 'ir.actions.act_window_close'}
         if not self.multi_bank:
             if not self.journal_id:
                 raise UserError(_(
@@ -178,7 +242,9 @@ class PaymentProofApproveWizard(models.TransientModel):
                 "Choose the account the over / under of %s is booked to.",
                 formatLang(self.env, self.over_under, currency_obj=currency)))
         self.proof_ids.action_approve(
-            bank_lines=lines, over_under_account=self.over_under_account_id)
+            bank_lines=lines, over_under_account=self.over_under_account_id,
+            deposit_amount=deposit,
+            deposit_account=self.deposit_account_id)
         return {'type': 'ir.actions.act_window_close'}
 
 

@@ -108,6 +108,7 @@
                 <field name="can_split" invisible="1"/>
                 <field name="bank_total" invisible="1"/>
                 <field name="bank_state" invisible="1"/>
+                <field name="deposit_covers_all" invisible="1"/>
 
                 <group>
                     <group>
@@ -120,8 +121,25 @@
                     
                 </group>
 
+                <!-- CUSTOMER DEPOSIT -->
+                <group invisible="not can_split">
+                    <field name="use_deposit"/>
+                    <field name="deposit_account_id" invisible="not use_deposit"
+                           required="use_deposit"
+                           options="{'no_create': True, 'no_open': True}"
+                           placeholder="Which account is the deposit in?"/>
+                    <field name="deposit_amount"
+                           invisible="not use_deposit or not deposit_account_id"
+                           required="use_deposit and deposit_account_id"/>
+                </group>
+                <div class="alert alert-success mb-2" role="alert"
+                     invisible="not deposit_covers_all">
+                    <i class="fa fa-check-circle"/> The whole order is paid from the
+                    customer's deposit. No bank is needed.
+                </div>
+
                 <!-- ONE BANK (default) -->
-                <group invisible="multi_bank">
+                <group invisible="multi_bank or deposit_covers_all">
                     <field name="journal_id" string="Bank"
                            required="not multi_bank"
                            options="{'no_create': True, 'no_open': True}"

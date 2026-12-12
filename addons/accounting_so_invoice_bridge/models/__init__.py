@@ -11,3 +11,4 @@ from . import account_payment_register
 from . import bh_management_dashboard
 from . import bh_dashboard_sold_products
 from . import paper_invoice
+from . import deposit
