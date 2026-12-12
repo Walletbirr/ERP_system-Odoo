@@ -141,11 +141,12 @@
                 <!-- ONE BANK (default) -->
                 <group invisible="multi_bank or deposit_covers_all">
                     <field name="journal_id" string="Bank"
-                           required="not multi_bank"
+                           required="not multi_bank and not deposit_covers_all"
                            options="{'no_create': True, 'no_open': True}"
                            placeholder="Which bank did the money arrive in?"/>
                     <field name="amount_received" string="Amount Received"
-                           invisible="not can_split" required="can_split"/>
+                           invisible="not can_split or deposit_covers_all"
+                           required="can_split and not deposit_covers_all"/>
                 </group>
 
                 <group invisible="not can_split">
