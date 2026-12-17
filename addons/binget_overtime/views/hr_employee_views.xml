@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_employee_form_profile_overtime" model="ir.ui.view">
+        <field name="name">hr.employee.form.profile.overtime</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="employee_profile_custom.view_employee_form_profile_custom"/>
+        <field name="arch" type="xml">
+
+            <!-- Tab buttons: right after the (second) Attendance button -->
+            <xpath expr="(//button[@name='action_profile_step_goto'][contains(@context, 'attendance')])[last()]" position="after">
+                <button type="object" name="action_profile_step_goto"
+                        context="{'goto_step': 'overtime'}"
+                        class="o_employee_profile_tab_btn o_employee_profile_tab_btn_active"
+                        invisible="profile_step != 'overtime'">Overtime</button>
+                <button type="object" name="action_profile_step_goto"
+                        context="{'goto_step': 'overtime'}"
+                        class="o_employee_profile_tab_btn"
+                        invisible="profile_step == 'overtime'">Overtime</button>
+            </xpath>
+
+            <!-- Attendance page: Attendance is no longer the last tab, so add Next -->
+            <xpath expr="//field[@name='attendance_ids']/ancestor::div[hasclass('o_employee_profile_page')]//div[hasclass('o_employee_profile_step_nav')]" position="inside">
+                <button name="action_profile_step_next" type="object"
+                        class="btn o_employee_profile_step_btn o_employee_profile_step_next">
+                    Next<i class="fa fa-angle-right ms-1"/>
+                </button>
+            </xpath>
+
+            <!-- The Overtime page itself -->
+            <xpath expr="//field[@name='attendance_ids']/ancestor::div[hasclass('o_employee_profile_page')]" position="after">
+                <div class="o_employee_profile_page" invisible="profile_step != 'overtime'">
+                    <div class="o_employee_profile_list_card">
+                        <div class="o_employee_profile_card_header">
+                            <span class="o_employee_profile_card_title">Overtime</span>
+                        </div>
+                        <field name="overtime_ids" readonly="1" nolabel="1">
+                            <list>
+                                <field name="month"/>
+                                <field name="hours_evening"/>
+                                <field name="hours_midnight"/>
+                                <field name="hours_sunday"/>
+                                <field name="hours_holiday"/>
+                                <field name="total_hours"/>
+                            </list>
+                        </field>
+                    </div>
+                    <div class="o_employee_profile_step_nav">
+                        <button name="action_profile_step_prev" type="object"
+                                class="btn o_employee_profile_step_btn o_employee_profile_step_prev">
+                            <i class="fa fa-angle-left me-1"/>Previous
+                        </button>
+                    </div>
+                </div>
+            </xpath>
+
+        </field>
+    </record>
+</odoo>

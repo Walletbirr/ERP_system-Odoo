@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="payslip_batch_confirm_wizard_form" model="ir.ui.view">
+        <field name="name">payslip.batch.confirm.wizard.form</field>
+        <field name="model">payslip.batch.confirm.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Confirm All Payslips">
+                <field name="company_id" invisible="1"/>
+                <field name="currency_id" invisible="1"/>
+                <field name="has_errors" invisible="1"/>
+                <div class="alert alert-danger" role="alert" invisible="not has_errors">
+                    <strong>Some payslips could not be computed, so nothing can be confirmed yet.</strong>
+                    <field name="error_details" nolabel="1" readonly="1"/>
+                    <div>Fix the problem and open this window again. The totals below leave these payslips out.</div>
+                </div>
+                <group>
+                    <group>
+                        <field name="run_id" options="{'no_open': True}"/>
+                        <field name="slip_count"/>
+                    </group>
+                    <group>
+                        <field name="total_gross"/>
+                        <field name="total_net"/>
+                    </group>
+                </group>
+                <separator string="Totals per salary rule (all payslips together)"/>
+                <field name="line_ids" readonly="1" nolabel="1">
+                    <list create="false" delete="false" edit="false"
+                          decoration-bf="category_code in ('GROSS', 'NET')">
+                        <field name="currency_id" column_invisible="1"/>
+                        <field name="category_code" column_invisible="1"/>
+                        <field name="name"/>
+                        <field name="code"/>
+                        <field name="category_name"/>
+                        <field name="total" sum="Total"/>
+                    </list>
+                </field>
+                <div class="text-muted" invisible="has_errors">
+                    Confirming will post these payslips and cannot be undone from here.
+                </div>
+                <footer>
+                    <button name="action_confirm" string="Confirm All Payslips"
+                            type="object" class="btn-primary"
+                            invisible="has_errors or slip_count == 0"/>
+                    <button string="Cancel" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

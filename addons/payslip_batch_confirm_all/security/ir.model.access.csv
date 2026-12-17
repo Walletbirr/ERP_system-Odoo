@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_payslip_batch_confirm_wizard,payslip.batch.confirm.wizard,model_payslip_batch_confirm_wizard,base.group_user,1,1,1,1
+access_payslip_batch_confirm_wizard_line,payslip.batch.confirm.wizard.line,model_payslip_batch_confirm_wizard_line,base.group_user,1,1,1,1

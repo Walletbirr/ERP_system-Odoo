@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_hr_employee_overtime_hr_user,hr.employee.overtime.hr_user,model_hr_employee_overtime,hr.group_hr_user,1,1,1,1
+access_hr_employee_overtime_hr_manager,hr.employee.overtime.hr_manager,model_hr_employee_overtime,hr.group_hr_manager,1,1,1,1

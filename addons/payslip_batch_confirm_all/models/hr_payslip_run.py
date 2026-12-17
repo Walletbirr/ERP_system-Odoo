@@ -23,6 +23,28 @@ class HrPayslipRun(models.Model):
                 lambda slip: slip.state not in ('done', 'cancel')
             ))
 
+    def action_open_confirm_all_wizard(self):
+        """Open the preview popup showing the totals of every salary rule
+        for the payslips that are about to be confirmed."""
+        self.ensure_one()
+        if not self.pending_slip_count:
+            raise UserError(_(
+                "There are no payslips left to confirm in this batch "
+                "(they may already be confirmed or cancelled)."
+            ))
+        wizard = self.env['payslip.batch.confirm.wizard'].create({
+            'run_id': self.id,
+        })
+        wizard._prepare_summary()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _("Confirm All Payslips"),
+            'res_model': 'payslip.batch.confirm.wizard',
+            'res_id': wizard.id,
+            'view_mode': 'form',
+            'target': 'new',
+        }
+
     def action_confirm_all_payslips(self):
         """Compute (if needed) and confirm every payslip in this batch
         that isn't already confirmed or cancelled. Payslips that fail

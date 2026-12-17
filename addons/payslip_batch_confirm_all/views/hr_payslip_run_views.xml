@@ -7,11 +7,10 @@
         <field name="arch" type="xml">
             <xpath expr="//header" position="inside">
                 <field name="pending_slip_count" invisible="1"/>
-                <button name="action_confirm_all_payslips"
+                <button name="action_open_confirm_all_wizard"
                         string="Confirm All Payslips"
                         type="object"
                         class="oe_highlight"
-                        confirm="This will compute and confirm every payslip in this batch. Continue?"
                         invisible="pending_slip_count == 0"/>
             </xpath>
         </field>
