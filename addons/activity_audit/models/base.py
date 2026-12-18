@@ -1,3 +1,5 @@
+import re
+
 from odoo import api, models
 
 MAGIC = {'id', 'create_uid', 'create_date', 'write_uid', 'write_date', '__last_update', 'display_name',
@@ -42,7 +44,10 @@ class Base(models.AbstractModel):
             if any(s in n.lower() for s in SENSITIVE):
                 special[n] = '***'
                 continue
-            if not f.store or f.compute or f.type == 'one2many':
+            # A stored computed field is Odoo's own arithmetic (a customer's Total Invoiced, a balance)
+            # unless it is editable on screen (readonly=False: the quantity or price of an order line).
+            # Only the editable ones are something a person did.
+            if not f.store or f.type == 'one2many' or (f.compute and f.readonly):
                 continue
             if f.type == 'binary':
                 special[n] = '<binary data>'
@@ -56,8 +61,15 @@ class Base(models.AbstractModel):
         rows = self.sudo().with_context(audit_skip=True).read(fnames, load='_classic_read')
         return {row['id']: row for row in rows}
 
+    def _audit_display(self):
+        """The record's name; models without a proper name show as 'some.model,15', so say 'Model #15'."""
+        name = self.display_name or ''
+        if re.fullmatch(r'[\w.]+,\d+', name):
+            return '%s #%s' % (self._description or self._name, self.id)
+        return name
+
     def _audit_names(self):
-        return {r.id: r.display_name for r in self.sudo().with_context(audit_skip=True)}
+        return {r.id: r._audit_display() for r in self.sudo().with_context(audit_skip=True)}
 
     def _audit_lines(self, tracked, special, old, new, mode='write'):
         fmt = self.env['audit.log']._fmt
@@ -121,7 +133,10 @@ class Base(models.AbstractModel):
             pid = rec[fname].id
             if not pid or pid in skip_new or pid in deleting:
                 continue
-            child = rec.display_name
+            child = rec._audit_display()
+            prefix = (rec[fname].display_name or '') + ' - '       # "S00126 - [code] Product" -> "[code] Product"
+            if len(prefix) > 3 and child.startswith(prefix):
+                child = child[len(prefix):]
             if kind == 'added':
                 entries = [self._audit_child_line('Line added', '', child)]
             elif kind == 'removed':

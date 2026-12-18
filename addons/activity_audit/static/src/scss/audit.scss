@@ -1,0 +1,4 @@
+// The changes table in the log popup: show only the real rows (no empty filler rows).
+.o_audit_changes .o_list_renderer tbody tr:not(.o_data_row) {
+    display: none;
+}

@@ -2,6 +2,67 @@ from odoo import _, api, fields, models, tools
 from odoo.exceptions import ValidationError
 
 
+# Odoo's own bookkeeping, not something a person did. Applied only to models with no explicit
+# rule, so creating a rule for a model brings its full logging back. Turn everything off with the
+# system parameter activity_audit.hide_system_noise = False.
+SYSTEM_MODELS = frozenset({
+    'stock.quant',              # on-hand quantities, recomputed on every stock move
+    'stock.valuation.layer',    # valuation entries created by stock moves
+    'procurement.group',        # created when an order is confirmed
+    'resource.resource',        # created with every employee
+    'hr.payslip.line',          # computed salary rule results (Compute Sheet)
+    'hr.payslip.worked_days',   # computed from attendance / contract
+})
+# Records Odoo generates itself, recognised by a field that points back to what generated them
+# (e.g. the stock valuation journal entry created by a delivery points to its stock move).
+SYSTEM_RECORD_FIELDS = {
+    'account.move': ('stock_move_id',),
+}
+# Only the CREATION is Odoo's doing: a delivery / its lines made by confirming an order. What a
+# person later does to them (e.g. validating the delivery) is still logged.
+SYSTEM_CREATE_FIELDS = {
+    'stock.picking': ('group_id',),
+    'stock.move': ('picking_id',),
+    'stock.move.line': ('picking_id',),
+}
+# Records created together with another one in the same save, because that one needs them
+# (an employee needs a contact and a resource; a user needs a partner).
+SYSTEM_DEPENDENCIES = {
+    'hr.employee': ('work_contact_id', 'resource_id'),
+    'res.users': ('partner_id',),
+    'hr.payslip': ('move_id',),     # the journal entry made when a payslip is confirmed
+}
+# Line-like models Odoo does not declare with ondelete='cascade', so they cannot be auto-detected.
+# Their changes are shown inside the parent's entry (the delivery), not as separate rows.
+DEFAULT_PARENT_FIELDS = {
+    'stock.move': 'picking_id',
+    'stock.move.line': 'picking_id',
+}
+# Screen state, not business data: the lock / unlock switches of the profile cards in the custom
+# employee form, and the open tab (Profile Step), are saved on the employee, so every pencil click or
+# tab change would otherwise be an "update".
+SYSTEM_FIELD_PREFIXES = {
+    # lock switches (locked_*), the open tab and the onboarding flag. NOT profile_document_ids: that is data.
+    'hr.employee': ('locked_', 'profile_step', 'profile_wizard_active'),
+}
+# Same idea, matched by the label shown on screen, in case a field is named differently.
+SYSTEM_FIELD_LABELS = {
+    'hr.employee': ('profile step', 'onboarding in progress'),
+}
+SYSTEM_FIELDS = {
+    '*': {'access_token', 'last_used'},
+    'account.move': {'checked', 'posted_before', 'manual_journal_items'},   # set while posting / editing lines
+    'stock.move': {'state', 'date', 'picked'},      # follow the picking being validated
+    'stock.move.line': {'date', 'picked'},
+    'sale.order': {'procurement_group_id'},         # set on confirmation
+    'purchase.order': {'group_id'},                 # set on confirmation
+    # 'number' and 'move_id' are set by Odoo; 'date' is the accounting date it fills in on Done.
+    # 'compute_date' is kept on purpose: it is what says "this payslip was computed".
+    'hr.payslip': {'number', 'move_id', 'date'},
+    'res.partner': {'signup_type', 'total_invoiced'},   # totals Odoo recalculates when invoices are posted
+}
+
+
 class AuditRule(models.Model):
     """Which models are audited, and which operations are logged."""
     _name = 'audit.rule'
@@ -65,7 +126,25 @@ class AuditRule(models.Model):
         extra = {m.strip() for m in (icp.get_param('activity_audit.exclude_models') or '').split(',') if m.strip()}
         if model_name in extra:
             return False
-        return {'create': True, 'write': True, 'unlink': True, 'read': False, 'excluded': frozenset()}
+        excluded = set()
+        if icp.get_param('activity_audit.hide_system_noise', 'True') == 'True':
+            if model_name in SYSTEM_MODELS:
+                return False
+            excluded = set(SYSTEM_FIELDS['*'] | SYSTEM_FIELDS.get(model_name, set()))
+            prefixes = SYSTEM_FIELD_PREFIXES.get(model_name)
+            if prefixes and model_name in self.env:
+                excluded |= {n for n in self.env[model_name]._fields if n.startswith(prefixes)}
+            labels = SYSTEM_FIELD_LABELS.get(model_name)
+            if labels and model_name in self.env:
+                excluded |= {n for n, f in self.env[model_name]._fields.items()
+                             if (f.string or '').strip().lower() in labels}
+        # your own additions: activity_audit.ignore_fields = "hr.payslip:number,sale.order:note"
+        for item in (icp.get_param('activity_audit.ignore_fields') or '').split(','):
+            m, _sep, f = item.strip().partition(':')
+            if _sep and m.strip() == model_name and f.strip():
+                excluded.add(f.strip())
+        excluded = frozenset(excluded)
+        return {'create': True, 'write': True, 'unlink': True, 'read': False, 'excluded': excluded}
 
     @api.model
     @tools.ormcache('model_name')
@@ -83,6 +162,9 @@ class AuditRule(models.Model):
         model = self.env.get(model_name)
         if model is None:
             return False
+        default = DEFAULT_PARENT_FIELDS.get(model_name)
+        if default and default in model._fields:
+            return default
         for fname, field in model._fields.items():
             if field.type != 'many2one' or field.ondelete != 'cascade':
                 continue

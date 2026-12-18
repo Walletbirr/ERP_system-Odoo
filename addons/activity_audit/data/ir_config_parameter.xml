@@ -8,6 +8,18 @@
         <field name="key">activity_audit.merge_confirm_seconds</field>
         <field name="value">10</field>
     </record>
+    <record id="param_hide_noise" model="ir.config_parameter">
+        <field name="key">activity_audit.hide_system_noise</field>
+        <field name="value">True</field>
+    </record>
+    <record id="param_batch_threshold" model="ir.config_parameter">
+        <field name="key">activity_audit.batch_threshold</field>
+        <field name="value">5</field>
+    </record>
+    <record id="param_hide_jobs" model="ir.config_parameter">
+        <field name="key">activity_audit.hide_system_jobs</field>
+        <field name="value">False</field>
+    </record>
     <record id="param_exclude_models" model="ir.config_parameter">
         <field name="key">activity_audit.exclude_models</field>
         <field name="value"></field>

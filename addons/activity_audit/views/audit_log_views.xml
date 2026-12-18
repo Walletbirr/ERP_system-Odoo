@@ -5,6 +5,7 @@
         <field name="model">audit.log</field>
         <field name="arch" type="xml">
             <list create="0" edit="0" delete="0"
+                  action="action_open_details" type="object"
                   decoration-danger="operation in ('unlink', 'login_failed')"
                   decoration-success="operation == 'create'"
                   decoration-warning="operation in ('module_install', 'module_upgrade', 'module_uninstall')"
@@ -15,8 +16,9 @@
                 <field name="user_login" optional="hide"/>
                 <field name="operation"/>
                 <field name="source" optional="show"/>
-                <field name="model_name"/>
-                <field name="res_id"/>
+                <field name="model_id" string="Type" options="{'no_open': True}"/>
+                <field name="model_name" optional="hide"/>
+                <field name="res_id" options="{'format': False}"/>
                 <field name="record_name"/>
                 <field name="summary"/>
                 <field name="ip_address" optional="show"/>
@@ -67,6 +69,99 @@
                         </page>
                     </notebook>
                 </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- The detail popup: who, when, what, and exactly what changed -->
+    <record id="audit_log_view_form_popup" model="ir.ui.view">
+        <field name="name">audit.log.form.popup</field>
+        <field name="model">audit.log</field>
+        <field name="arch" type="xml">
+            <form string="Audit Log Details" create="0" edit="0" delete="0">
+                <sheet>
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <div>
+                            <h3 class="mb-1"><field name="headline"/></h3>
+                            <div class="text-muted">This shows what happened, who did it and when.</div>
+                        </div>
+                        <div class="text-end">
+                            <field name="operation" widget="badge"
+                                   decoration-success="operation == 'create'"
+                                   decoration-info="operation == 'write'"
+                                   decoration-danger="operation in ('unlink', 'login_failed')"
+                                   decoration-warning="operation in ('module_install', 'module_upgrade', 'module_uninstall')"/>
+                            <div class="text-muted small mt-1">Log # <field name="id" options="{'format': False}"/></div>
+                        </div>
+                    </div>
+
+                    <group col="3">
+                        <group string="Who">
+                            <field name="user_id"/>
+                            <field name="user_login" string="Login"/>
+                        </group>
+                        <group string="When">
+                            <field name="timestamp"/>
+                            <field name="source"/>
+                        </group>
+                        <group string="What">
+                            <field name="model_id" string="Type"/>
+                            <field name="record_name" string="Record"/>
+                            <field name="res_id" string="Resource ID" options="{'format': False}" invisible="not res_id"/>
+                            <field name="summary" string="Details"
+                                   invisible="(operation in ('create', 'write', 'unlink') and res_id) or not summary"/>
+                        </group>
+                    </group>
+
+                    <div class="alert alert-success" role="alert" invisible="operation != 'create' or line_ids">
+                        <strong>New record.</strong> When something is created, the log keeps who, when and
+                        which record. Use <em>Open Record</em> to see what it contains now. Any later change
+                        is logged with its old and new values.
+                    </div>
+                    <div class="alert alert-danger" role="alert" invisible="operation != 'unlink'">
+                        <strong>Record deleted.</strong> It no longer exists. The list below is what it
+                        contained when it was deleted.
+                    </div>
+                    <div class="alert alert-info" role="alert"
+                         invisible="operation != 'write' or line_ids or not res_id">
+                        This update has no field detail.
+                    </div>
+
+                    <separator string="Changes Made" invisible="not line_ids"/>
+                    <field name="line_ids" nolabel="1" class="o_audit_changes" invisible="not line_ids">
+                        <list>
+                            <field name="field_label" string="Field"/>
+                            <field name="field_name" string="Technical name" optional="hide"/>
+                            <field name="old_display" string="Before" widget="badge" decoration-danger="True"/>
+                            <field name="new_display" string="After" widget="badge" decoration-success="True"
+                                   column_invisible="parent.operation == 'unlink'"/>
+                        </list>
+                    </field>
+
+                    <notebook>
+                        <page string="Technical details" name="technical">
+                            <group>
+                                <group>
+                                    <field name="event_id"/>
+                                    <field name="model_name"/>
+                                    <field name="company_id"/>
+                                </group>
+                                <group>
+                                    <field name="ip_address"/>
+                                    <field name="session_hash"/>
+                                    <field name="request_id"/>
+                                    <field name="user_agent"/>
+                                </group>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <footer>
+                    <button name="action_open_record" type="object" string="Open Record"
+                            class="btn-secondary" icon="fa-external-link"
+                            invisible="operation not in ('create', 'write') or not res_id"/>
+                    <button string="Close" special="cancel" class="btn-primary"/>
+                </footer>
             </form>
         </field>
     </record>

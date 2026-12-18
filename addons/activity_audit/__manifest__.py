@@ -14,6 +14,9 @@
         'data/ir_config_parameter.xml',
         'data/ir_cron.xml',
     ],
+    'assets': {
+        'web.assets_backend': ['activity_audit/static/src/scss/audit.scss'],
+    },
     'application': True,
     'license': 'LGPL-3',
 }
