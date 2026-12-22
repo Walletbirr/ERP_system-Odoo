@@ -25,6 +25,18 @@
         </field>
     </record>
 
+    <record id="audit_log_view_form_popup_hr" model="ir.ui.view">
+        <field name="name">audit.log.form.popup.hr</field>
+        <field name="model">audit.log</field>
+        <field name="inherit_id" ref="activity_audit.audit_log_view_form_popup"/>
+        <field name="arch" type="xml">
+            <field name="user_login" position="after">
+                <field name="department_name" string="Department"/>
+                <field name="job_name" string="Job"/>
+            </field>
+        </field>
+    </record>
+
     <record id="audit_log_view_search_hr" model="ir.ui.view">
         <field name="name">audit.log.search.hr</field>
         <field name="model">audit.log</field>
